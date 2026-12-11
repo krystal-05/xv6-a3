@@ -1,3 +1,6 @@
+#include "kernel/types.h"
+#include "kernel/vmstat.h"
+
 #define SBRK_ERROR ((char *)-1)
 
 struct stat;
@@ -25,6 +28,19 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
+int vmprint(void);
+int vmstat(struct vmstat *);
+
+// uthread.c
+void thread_init(void);
+int thread_create(void (*)(void *), void *);
+void thread_yield(void);
+void thread_exit(void) __attribute__((noreturn));
+int thread_join(int);
+int thread_self(void);
+struct mutex { int locked; };
+void mutex_lock(struct mutex *);
+void mutex_unlock(struct mutex *);
 
 // ulib.c
 int stat(const char *, struct stat *);

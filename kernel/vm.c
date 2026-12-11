@@ -279,6 +279,74 @@ freewalk(pagetable_t pagetable)
   kfree((void *)pagetable);
 }
 
+static void
+vmprint_walk(pagetable_t pagetable, int level, uint64 base)
+{
+  uint64 cutoff = MAXVA - 2 * PGSIZE;
+
+  for (int i = 0; i < 512; i++) {
+    pte_t pte = pagetable[i];
+    uint64 va = base | ((uint64)i << PXSHIFT(level));
+    if (!(pte & PTE_V) || va >= cutoff)
+      continue;
+
+    for (int d = 0; d < 3 - level; d++)
+      printk("| ");
+    printk("%d va=%p pte=%p pa=%p", i, (void *)va, (void *)pte,
+           (void *)PTE2PA(pte));
+    if (pte & (PTE_R | PTE_W | PTE_X)) {
+      printk(" ");
+      printk("%c%c%c%c", (pte & PTE_R) ? 'R' : '-',
+             (pte & PTE_W) ? 'W' : '-', (pte & PTE_X) ? 'X' : '-',
+             (pte & PTE_U) ? 'U' : '-');
+    }
+    printk("\n");
+
+    if ((pte & (PTE_R | PTE_W | PTE_X)) == 0)
+      vmprint_walk((pagetable_t)PTE2PA(pte), level - 1, va);
+  }
+}
+
+void
+vmprint(pagetable_t pagetable)
+{
+  printk("root %p\n", (void *)pagetable);
+  vmprint_walk(pagetable, 2, 0);
+}
+
+static uint64
+vm_ptpages_walk(pagetable_t pagetable)
+{
+  uint64 n = 1;
+
+  for (int i = 0; i < 512; i++) {
+    pte_t pte = pagetable[i];
+    if ((pte & PTE_V) && (pte & (PTE_R | PTE_W | PTE_X)) == 0)
+      n += vm_ptpages_walk((pagetable_t)PTE2PA(pte));
+  }
+  return n;
+}
+
+uint64
+vm_ptpages(pagetable_t pagetable)
+{
+  return vm_ptpages_walk(pagetable);
+}
+
+uint64
+vm_resident(pagetable_t pagetable, uint64 sz)
+{
+  uint64 resident = 0;
+
+  for (uint64 va = 0; va < PGROUNDUP(sz); va += PGSIZE) {
+    pte_t *pte = walk(pagetable, va, 0);
+    if (pte && (*pte & PTE_V) && (*pte & PTE_U) &&
+        (*pte & (PTE_R | PTE_W | PTE_X)))
+      resident++;
+  }
+  return resident;
+}
+
 // Free user memory pages,
 // then free page-table pages.
 void
